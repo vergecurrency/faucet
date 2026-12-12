@@ -1,0 +1,115 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 Verge -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Request testnet XVG and explore VergeQX post-quantum payments.">
+    <title>{{APP_NAME}}</title>
+    <link rel="icon" href="/assets/verge.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/assets/style.css">
+    <script defer src="/assets/faucet.js"></script>
+</head>
+<body>
+    <a class="skip" href="#claim">Skip to claim form</a>
+    <header class="topbar">
+        <div class="wrap nav">
+            <a class="brand" href="/" aria-label="VergeQX faucet home"><span class="logo"><img src="/assets/verge.svg" alt=""></span><span>VERGE<span class="cyan">QX</span><small>TESTNET FAUCET</small></span></a>
+            <nav aria-label="Primary">
+                <a href="#claim">Claim</a>
+                <a href="#network">Network</a>
+                <a href="https://testnet.vergecurrency.com">Explorer</a>
+            </nav>
+            <span class="network-tag"><i></i> TESTNET</span>
+        </div>
+    </header>
+
+    <main>
+        <section class="hero" aria-labelledby="hero-title">
+            <div class="horizon" aria-hidden="true"><div class="grid"></div></div>
+            <div class="wrap hero-content">
+                <div class="hero-mark"><img src="/assets/verge.svg" alt=""></div>
+                <h1 id="hero-title"><span>VERGEQX</span> TESTNET FAUCET</h1>
+                <p>Explore the future of post-quantum cryptocurrency.</p>
+            </div>
+        </section>
+
+        <div class="wrap workbench">
+            <section id="claim" class="claim panel" aria-labelledby="claim-title">
+                <div class="panel-header">
+                    <div>
+                        <p class="section-kicker cyan">XVG · TESTNET</p>
+                        <h2 id="claim-title">Request testnet XVG</h2>
+                    </div>
+                    <span class="claim-amount"><strong id="claim-amount">—</strong> XVG</span>
+                </div>
+                <p class="description">Use a legacy or post-quantum Verge testnet address.</p>
+                <form id="claim-form">
+                    <label for="address">Destination address</label>
+                    <input id="address" name="address" maxlength="4096" required spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Enter your legacy or post-quantum Verge testnet address">
+                    <div class="challenge"><div id="turnstile"></div></div>
+                    <button id="request" class="primary" type="submit" disabled>REQUEST TESTNET XVG</button>
+                    <p id="cooldown" class="fine">Loading claim limits…</p>
+                    <p id="feedback" class="feedback" role="status" aria-live="polite" hidden></p>
+                </form>
+                <section id="result" class="result" aria-labelledby="result-title" hidden>
+                    <h3 id="result-title" tabindex="-1">Testnet XVG sent</h3>
+                    <dl>
+                        <div><dt>Amount</dt><dd id="result-amount"></dd></div>
+                        <div><dt>Destination</dt><dd id="result-destination"></dd></div>
+                        <div><dt>Transaction ID</dt><dd id="result-txid"></dd></div>
+                        <div><dt>Next eligible claim</dt><dd id="result-next"></dd></div>
+                    </dl>
+                    <div class="actions"><button type="button" id="copy-txid">Copy transaction ID</button><a id="view-tx">View transaction on explorer</a></div>
+                    <span id="copy-status" class="fine" role="status"></span>
+                </section>
+                <noscript><p class="feedback">Enable JavaScript to complete verification and request testnet XVG.</p></noscript>
+            </section>
+
+            <section id="network" class="dashboard" aria-labelledby="dashboard-title">
+                <div class="section-heading">
+                    <div><p class="section-kicker cyan">FAUCET TELEMETRY</p><h2 id="dashboard-title">Network overview</h2></div>
+                    <span class="live" id="network-indicator"><i></i><span id="connection-label">Checking</span></span>
+                </div>
+                <dl class="metrics">
+                    <div class="metric"><dt>Available balance</dt><dd id="balance">—</dd></div>
+                    <div class="metric"><dt>Payout amount</dt><dd id="payout">—</dd></div>
+                    <div class="metric"><dt>Total distributed</dt><dd id="distributed">—</dd></div>
+                    <div class="metric"><dt>Successful claims</dt><dd id="claims">—</dd></div>
+                    <div class="metric"><dt>Blockchain height</dt><dd id="height">—</dd></div>
+                    <div class="metric"><dt>Network sync</dt><dd id="sync">—</dd></div>
+                    <div class="metric"><dt>Daemon connection</dt><dd id="daemon">—</dd></div>
+                    <div class="metric"><dt>Remaining daily limit</dt><dd id="remaining">—</dd></div>
+                </dl>
+                <p class="fine network-note" id="daily-reset">Daily distribution resets at midnight UTC.</p>
+            </section>
+
+            <aside class="disclaimer"><span class="network-tag">TESTNET</span><p>Testnet XVG has no monetary value and is intended exclusively for development, testing and experimentation.</p></aside>
+
+            <section class="protocol" aria-labelledby="protocol-title">
+                <div><p class="section-kicker cyan">VERGEQX PROTOCOL</p><h2 id="protocol-title">What’s new in VergeQX</h2></div>
+                <p>VergeQX introduces post-quantum addresses for payments, post-quantum messaging, and post-quantum proof of stake. Use this faucet to try testnet payments with both legacy and VergeQX addresses.</p>
+                <a href="https://github.com/vergecurrency/verge/releases">Read the VergeQX release notes</a>
+            </section>
+        </div>
+    </main>
+
+    <footer>
+        <div class="wrap footer-layout">
+            <div class="footer-brand"><img src="/assets/verge.svg" alt=""><strong>VERGE<span class="cyan">QX</span></strong></div>
+            <nav aria-label="Verge ecosystem">
+                <a href="https://vergecurrency.com">Verge Currency</a>
+                <a href="https://github.com/vergecurrency/verge">GitHub</a>
+                <a href="{{SOURCE_URL}}">Faucet source</a>
+                <a href="https://mempool.vergecurrency.com">Mainnet explorer</a>
+                <a href="https://testnet.vergecurrency.com">Testnet explorer</a>
+                <a href="https://vergecurrency.network">Network statistics</a>
+                <a href="https://verge-blockchain.info">Alternative explorer</a>
+                <a href="https://github.com/vergecurrency/verge/releases">Releases</a>
+            </nav>
+            <p>© 2026 Verge. Distributed without warranty under the <a href="/license">GNU AGPL v3 or later</a>. <a href="/notices">Copyright notices</a>.</p>
+        </div>
+    </footer>
+</body>
+</html>

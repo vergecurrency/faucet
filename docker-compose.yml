@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Verge
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+services:
+  faucet:
+    build: .
+    image: verge-faucet:local
+    init: true
+    env_file: ${FAUCET_ENV_FILE:-.env}
+    environment:
+      APP_BIND: 0.0.0.0
+      TZ: UTC
+    ports:
+      - "${FAUCET_PUBLISH_IP:-127.0.0.1}:${FAUCET_PUBLISH_PORT:-8080}:${APP_PORT:-8080}"
+    volumes:
+      - faucet-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    pids_limit: 96
+    mem_limit: 192m
+    cpus: 1.0
+    networks:
+      web:
+        ipv4_address: 172.31.250.2
+    extra_hosts:
+      - host.docker.internal:host-gateway
+
+volumes:
+  faucet-data:
+
+networks:
+  web:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/28
+          gateway: 172.31.250.1

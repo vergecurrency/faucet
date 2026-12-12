@@ -1,0 +1,17 @@
+VergeQX Testnet Faucet
+Copyright (c) 2026 Verge
+
+The project's original code, configuration, documentation, and screenshot
+are available under the GNU Affero General Public License,
+version 3 or later. See LICENSE.
+
+The authenticated Core RPC transport and SQLite claim reservation and payout
+flow were adapted from CypherFaucet at revision
+976b992f8998ae14cc49b9a7d56c41694aed93c3.
+Copyright (C) 2025-2026 Tech1k <hello@tech1k.com>
+https://github.com/Tech1k/cypherfaucet.com
+These portions are available under the same license.
+
+The Verge logo comes from the Verge Currency website repository and is
+distributed with the MIT license notice in docs/VERGE-LOGO-LICENSE. The
+container includes that notice as VERGE-LOGO-LICENSE.

@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Verge
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+/.upstream/
+/.venv/
+/.env
+/.env.*
+!/.env.example
+/.local/
+/data/
+__pycache__/
+.ruff_cache/
+.pytest_cache/
+*.sqlite*
+*.log
