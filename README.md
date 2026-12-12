@@ -70,7 +70,7 @@ One Python service serves the API and a static HTML, CSS, and JavaScript fronten
 
 ## Docker deployment
 
-Install Docker Engine with Compose v2. Provision an existing **VergeQX v27.1 testnet** wallet and register your site's hostname with Cloudflare Turnstile. Configure a private RPC connection as described below.
+Install Docker Engine with Compose v2.33.1 or later and register your site's hostname with Cloudflare Turnstile. The default stack starts the faucet and pulls `vergecurrency/verge:latest` from Docker Hub for its testnet node. [Official Verge Core image](https://hub.docker.com/r/vergecurrency/verge)
 
 ```bash
 cp .env.example .env
@@ -78,17 +78,34 @@ chmod 600 .env
 nano .env
 docker compose up -d --build
 docker compose ps
-docker compose exec -T faucet python -m faucet rpc-test
 curl -fsS http://127.0.0.1:8080/api/health
 ```
 
-Fill in both Turnstile keys, RPC credentials, and a strong `IP_HASH_SECRET` before starting in production. Generate the hash key with `openssl rand -hex 32`. Compose publishes only the faucet HTTP port, on loopback by default. It mounts a named SQLite volume, runs as UID 10001, and limits privileges and resources. Use one shared local filesystem volume and one faucet deployment per wallet. Keep the volume across releases and avoid `docker compose down -v` during routine maintenance.
+Before starting in production, fill in both Turnstile keys and generate separate values for `VERGE_RPC_PASSWORD` and `IP_HASH_SECRET` with `openssl rand -hex 32`. The bundled node uses the RPC username `faucet` by default. Compose publishes the faucet HTTP port on loopback by default and keeps RPC on a dedicated Docker network. The faucet runs as UID 10001 and stores SQLite in `faucet-data`. The daemon stores chain and wallet data in `verge-testnet-data`.
 
-For maintenance rebuilds, `docker compose build --no-cache` refreshes distribution package updates. Use `docker compose up -d --wait` to apply the rebuilt image while preserving the database volume.
+For a Docker preview on your LAN, set `APP_ENV=preview`, `FAUCET_ENABLED=false`, `FAUCET_PUBLISH_IP=<host LAN IP>`, and `APP_URL=http://<host LAN IP>:8080`. Open that URL from another computer on the LAN. The host firewall needs to permit TCP 8080.
 
-### Ubuntu 24.04 with host Nginx
+For maintenance rebuilds, `docker compose build --no-cache` refreshes distribution package updates. Use `docker compose up -d --wait` to apply the rebuilt faucet image and check Docker Hub for an updated node image. Keep both volumes across releases. Use `docker compose stop` to stop the containers and preserve their state.
 
-Run these commands on the intended server once the repository and a TLS certificate for `faucet.vergecurrency.com` are available. On a machine with an existing Nginx installation, integrate the example into the existing configuration. The example uses the standard Let's Encrypt paths, which can also be replaced with your certificate paths.
+### Initialize the bundled testnet wallet
+
+Startup waits for the testnet node to respond to RPC while block synchronization continues in the background. On a fresh volume, run these commands from the same checkout to create the dedicated wallet and check connectivity.
+
+```bash
+compose=(docker compose)
+verge_cli=("${compose[@]}" exec -T verged verge-cli -testnet -datadir=/coin/home -conf=/tmp/verge-faucet.conf)
+"${verge_cli[@]}" createwallet faucet
+"${verge_cli[@]}" getblockchaininfo
+"${compose[@]}" exec -T faucet python -m faucet rpc-test
+```
+
+Once synchronized, run `"${verge_cli[@]}" -rpcwallet=faucet getnewaddress "" pq` and fund that address manually with testnet XVG. Keep the node volume and a wallet backup. The daemon loads the existing `faucet` wallet after a restart. Payouts require synchronization and spendable funds. [Wallet funding and backups](#verge-daemon-and-wallet)
+
+The bundled node and faucet use container addresses on `172.31.251.0/28` for RPC. If this overlaps an existing network, set `VERGE_BUNDLED_RPC_SUBNET` and choose `VERGE_BUNDLED_FAUCET_IP` and `VERGE_BUNDLED_NODE_IP` inside that subnet before creating the stack.
+
+### Ubuntu 26.04 LTS with host Nginx
+
+Run these commands on a fresh Ubuntu server with a TLS certificate for `faucet.vergecurrency.com`. If Docker Engine and Compose v2 are already installed, skip the Docker package installation. On a machine with an existing Nginx installation, integrate the example into the existing configuration. The example uses the standard Let's Encrypt paths, which can also be replaced with your certificate paths.
 
 ```bash
 sudo apt update
@@ -100,7 +117,6 @@ cp .env.example .env
 chmod 600 .env
 nano .env
 sudo docker compose up -d --build
-sudo docker compose exec -T faucet python -m faucet rpc-test
 sudo install -m 0644 deploy/nginx/faucet.vergecurrency.com.conf /etc/nginx/sites-available/verge-faucet
 sudo ln -s /etc/nginx/sites-available/verge-faucet /etc/nginx/sites-enabled/verge-faucet
 sudo nginx -t
@@ -109,11 +125,17 @@ sudo systemctl reload nginx
 curl -fsS https://faucet.vergecurrency.com/api/health
 ```
 
+After startup, [initialize and fund the bundled wallet](#initialize-the-bundled-testnet-wallet). If you manage Docker with `sudo`, use it for the wallet commands too.
+
 For host Nginx through the standard Compose bridge, start with `TRUSTED_PROXIES=172.31.250.1/32`. Verify that the bridge gateway is the WSGI socket peer for your Docker installation. If using a native app on the same host, set `TRUSTED_PROXIES=127.0.0.1/32` and use an IPv4 loopback upstream. Keep the public app behind Nginx and have Nginx overwrite `X-Forwarded-For` with its resolved client address. For proxied Cloudflare DNS, use **Full (strict)** TLS and add the current [Cloudflare address ranges](https://www.cloudflare.com/ips/) as `set_real_ip_from` entries before enabling `real_ip_header CF-Connecting-IP`. Restrict origin access to Cloudflare if bypass prevention is required. Keep the RPC interface private.
 
 ### Verge daemon and wallet
 
-Verge Core reports the active public testnet as `test` and listens on TCP **20104** by default. Use a dedicated testnet wallet and unique RPC credentials. Here is the relevant `VERGE.conf` structure for the standard Linux Compose bridge. Generate the `rpcauth` line with Verge Core's [rpcauth utility](https://github.com/vergecurrency/verge/tree/v27.1.0/share/rpcauth) and put the corresponding cleartext client password only in the faucet environment.
+For an existing Verge Core v27.1 or later testnet node, set its private RPC connection in `.env` and use `docker compose -f docker-compose.yml -f docker-compose.external.yml up -d --build`. Use the same Compose files with `exec`, `logs`, and `stop`. If you install Verge Core directly on the host, use the latest stable release for your platform. [Latest Verge Core release](https://github.com/vergecurrency/verge/releases/latest)
+
+When moving an existing faucet to another wallet, pause payouts and reconcile pending or uncertain claims with the original wallet before switching. Keep the existing SQLite volume for claim and cooldown history. [Payout recovery](docs/OPERATIONS.md#reconciliation)
+
+Verge Core reports the active public testnet as `test` and listens on TCP **20104** by default. Use a dedicated testnet wallet and unique RPC credentials. The `VERGE.conf` example below applies to a daemon on the Linux host using the standard faucet Compose bridge. Generate `rpcauth` with the utility from your installed Verge Core release and put the corresponding cleartext client password only in the faucet environment. [Verge Core rpcauth utility](https://github.com/vergecurrency/verge/blob/master/share/rpcauth/rpcauth.py)
 
 ```ini
 testnet=1
@@ -124,7 +146,7 @@ rpcport=20104
 rpcbind=127.0.0.1
 rpcbind=172.31.250.1
 rpcallowip=172.31.250.2/32
-rpcauth=REPLACE_WITH_GENERATED_RPCAUTH_LINE
+rpcauth=REPLACE_WITH_GENERATED_RPCAUTH_VALUE
 walletbroadcast=1
 ```
 
@@ -133,10 +155,12 @@ Create the Compose bridge before starting a daemon configured to bind to its gat
 | RPC topology | Configuration |
 | --- | --- |
 | Daemon on the Linux host | Use the private Compose gateway and `rpcbind`/`rpcallowip` shown above, or your designated host-only interface. Choose a different Compose subnet if this example conflicts with your network. |
-| Daemon in Docker | Attach the existing node and faucet to an operator-managed private network. Set `VERGE_RPC_HOST=verged`, set `VERGE_RPC_NETWORK` if needed, and start with `docker compose -f docker-compose.yml -f docker-compose.rpc-network.yml up -d --build`. Allow only the private faucet network or statically assigned faucet IP in Verge Core and leave its RPC port unpublished. |
+| Existing daemon in Docker | Attach the node and faucet to an operator-managed private Docker network, with `verged` as the node's network alias. In the node's `[test]` section, set `rpcbind=0.0.0.0` inside the container and set `rpcallowip` to the private network CIDR or the faucet's IP on that network. Leave the RPC port unpublished. Set `VERGE_RPC_HOST=verged` and `VERGE_RPC_NETWORK` to the network name, then start with `docker compose -f docker-compose.yml -f docker-compose.external.yml -f docker-compose.rpc-network.yml up -d --build`. |
 | Separately hosted daemon | Set the RPC host to a private WireGuard/VPN peer or a private HTTPS reverse proxy with a trusted certificate. Set `VERGE_RPC_SCHEME=https` for that proxy. Direct Verge Core RPC is HTTP and uses Basic authentication. Disable retries at the RPC proxy and constrain the methods and network clients it accepts. |
 
 Fund the dedicated wallet manually after verifying the chain with `verge-cli -testnet getblockchaininfo`. Obtain a receiving address from the testnet wallet you administer using the Receive tab or `verge-cli -testnet -rpcwallet=<wallet> getnewaddress "" pq`. Send **50,000 testnet XVG** from an existing testnet wallet as an initial funding target and wait for funds to become spendable. Use a wallet backup appropriate for VergeQX before funding. Inspect availability with the faucet's `balance` command.
+
+After a daemon upgrade, run the faucet's `rpc-test` command and confirm that the node is synchronized and that the wallet accepts both legacy and post-quantum testnet addresses before resuming payouts. [RPC compatibility review](docs/SECURITY.md)
 
 ### Native local or LAN preview
 
@@ -169,9 +193,10 @@ Copy [the environment template](.env.example). Time and accounting use UTC. All 
 | `APP_NAME`, `APP_URL`, `APP_ENV` | VergeQX Testnet Faucet, `https://faucet.vergecurrency.com`, `production`. The URL is the browser origin and Turnstile hostname. |
 | `APP_BIND`, `APP_PORT`, `APP_THREADS` | Native loopback, `8080`, 12. Compose binds inside the container on all interfaces. |
 | `FAUCET_PUBLISH_IP`, `FAUCET_PUBLISH_PORT` | Compose host bind `127.0.0.1:8080`. |
-| `VERGE_RPC_HOST`, `VERGE_RPC_PORT`, `VERGE_RPC_SCHEME` | App defaults to `verged:20104` over HTTP. The Compose template selects the Linux host bridge. |
-| `VERGE_RPC_USER`, `VERGE_RPC_PASSWORD`, `VERGE_RPC_COOKIE_FILE` | Use a user/password pair or a readable cookie file. For Docker cookies a read-only mount must expose the cookie to UID 10001 and support cookie rotation. |
-| `VERGE_RPC_WALLET`, `VERGE_RPC_TIMEOUT`, `VERGE_NETWORK` | Single loaded wallet if empty, 30-second RPC I/O timeout, `testnet` only. |
+| `VERGE_RPC_HOST`, `VERGE_RPC_PORT`, `VERGE_RPC_SCHEME` | The default stack sets `verged:20104` over HTTP. Set a private endpoint when using an existing node. |
+| `VERGE_RPC_USER`, `VERGE_RPC_PASSWORD`, `VERGE_RPC_COOKIE_FILE` | The bundled node uses a user/password pair. An existing node also supports a readable cookie file. For Docker cookies a read-only mount must expose the cookie to UID 10001 and support cookie rotation. |
+| `VERGE_RPC_WALLET`, `VERGE_RPC_TIMEOUT`, `VERGE_NETWORK` | The bundled node uses the `faucet` wallet. An existing node uses its single loaded wallet if this is empty. RPC I/O timeout is 30 seconds by default. The faucet requires `testnet`. |
+| `VERGE_BUNDLED_RPC_SUBNET`, `VERGE_BUNDLED_FAUCET_IP`, `VERGE_BUNDLED_NODE_IP` | Bundled node's dedicated RPC subnet and static IPs. Defaults are `172.31.251.0/28`, `172.31.251.2`, and `172.31.251.3`. |
 | `FAUCET_PAYOUT_AMOUNT`, `FAUCET_DAILY_LIMIT`, `FAUCET_LOW_BALANCE` | 20, 10,000, and 1,000 XVG. |
 | `FAUCET_ADDRESS_COOLDOWN`, `FAUCET_IP_COOLDOWN` | 86,400 seconds each. |
 | `FAUCET_ENABLED` | `true` in production. Set `false` for maintenance. The CLI pause also persists in SQLite. |
@@ -199,7 +224,7 @@ Create a Turnstile widget for the exact hostname in `APP_URL`. The widget uses t
 
 ## Tests and Contributing
 
-CI runs on Ubuntu 26.04 for pushes and pull requests. It installs hash-pinned dependencies, runs tests and lint checks, audits dependencies, builds and starts the Compose service, and scans the resulting image. The workflow uses mocked RPC and Turnstile and starts the container with payouts disabled. [Workflow runs](https://github.com/vergecurrency/faucet/actions/workflows/ci.yml)
+CI runs on Ubuntu 26.04 for pushes and pull requests. It installs hash-pinned dependencies, runs tests and lint checks, audits dependencies, builds the faucet, and scans the resulting image. The bundled node smoke test runs on an isolated network with an empty test wallet and payouts disabled. The unit suite mocks RPC and Turnstile. [Workflow runs](https://github.com/vergecurrency/faucet/actions/workflows/ci.yml)
 
 Use Python 3.12, install the runtime requirements, and run `python -m unittest discover -s tests -v`, `ruff check .`, `ruff format --check .`, and `node --check faucet/static/faucet.js`. To add the read-only live test, set `VERGE_INTEGRATION_ENV_FILE` to a trusted env file for a real VergeQX testnet node and run the same suite. It uses public address fixtures and read-only RPCs. Use a dedicated testnet instance for any manually authorized spend testing.
 

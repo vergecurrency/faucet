@@ -50,8 +50,8 @@ jobs:
         env:
           FAUCET_ENV_FILE: .env.example
         run: |
-          docker compose --env-file .env.example config --quiet
-          docker compose --env-file .env.example build
+          docker compose -f docker-compose.yml -f docker-compose.external.yml --env-file .env.example config --quiet
+          docker compose --env-file .env.example build faucet
       - name: Verify production rejects an unconfigured environment
         run: |
           if output=$(docker run --rm --network none --env-file .env.example verge-faucet:local serve 2>&1); then
@@ -71,7 +71,8 @@ jobs:
           EOF
           printf 'IP_HASH_SECRET=%s\n' "$(openssl rand -hex 32)" >> "$env_file"
           export FAUCET_ENV_FILE="$env_file"
-          compose=(docker compose --env-file "$env_file" --project-name faucet-ci)
+          compose=(docker compose -f docker-compose.yml -f docker-compose.external.yml
+            --env-file "$env_file" --project-name faucet-ci)
           trap '"${compose[@]}" down --volumes' EXIT
 
           "${compose[@]}" up -d --no-build --wait --wait-timeout 60
@@ -84,6 +85,40 @@ jobs:
           "${compose[@]}" up -d --no-build --force-recreate --wait --wait-timeout 60
           "${compose[@]}" exec -T faucet python -m faucet stats | jq -e '.paused == true'
           "${compose[@]}" exec -T faucet python -m faucet integrity
+      - name: Smoke test the bundled testnet daemon offline
+        run: |
+          env_file="$RUNNER_TEMP/faucet-verged.env"
+          offline="$RUNNER_TEMP/verge-offline.yml"
+          cat > "$env_file" <<'EOF'
+          APP_ENV=preview
+          APP_URL=http://127.0.0.1:8080
+          FAUCET_ENABLED=false
+          VERGE_RPC_USER=faucet
+          EOF
+          printf 'VERGE_RPC_PASSWORD=%s\nIP_HASH_SECRET=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> "$env_file"
+          cat > "$offline" <<'EOF'
+          networks:
+            bundled-rpc:
+              internal: true
+          EOF
+          export FAUCET_ENV_FILE="$env_file"
+          docker compose --env-file "$env_file" config --format json | jq -e '
+            .services.verged.image == "vergecurrency/verge:latest" and
+            .services.faucet.environment.VERGE_RPC_HOST == "verged"'
+          compose=(docker compose --env-file "$env_file" --project-name faucet-verged-ci
+            -f docker-compose.yml -f "$offline")
+          verge_cli=("${compose[@]}" exec -T verged verge-cli -testnet
+            -datadir=/coin/home -conf=/tmp/verge-faucet.conf)
+          trap '"${compose[@]}" down --volumes' EXIT
+
+          "${compose[@]}" up -d --no-build --wait --wait-timeout 150
+          "${verge_cli[@]}" getblockchaininfo | jq -e '.chain == "test" and .initialblockdownload'
+          "${verge_cli[@]}" listwallets | jq -e 'length == 0'
+          docker inspect "$("${compose[@]}" ps -q verged)" | jq -e '.[0].HostConfig.PortBindings | length == 0'
+          "${verge_cli[@]}" createwallet faucet | jq -e '.name == "faucet"'
+          "${compose[@]}" exec -T faucet python -m faucet rpc-test | jq -e '.connection == "online" and .wallet == "ready" and .sync == "syncing"'
+          "${compose[@]}" restart verged
+          timeout 45s "${verge_cli[@]}" -rpcwait listwallets | jq -e '. == ["faucet"]'
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: verge-faucet:local

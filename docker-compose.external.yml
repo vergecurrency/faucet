@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Verge
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+services:
+  faucet:
+    depends_on: !reset {}
+    environment: !override
+      APP_BIND: 0.0.0.0
+      TZ: UTC
+    networks: !override
+      web:
+        gw_priority: 1
+        ipv4_address: 172.31.250.2
+
+  verged:
+    profiles: ["bundled"]

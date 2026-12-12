@@ -1,0 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Verge
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+deploy/verged/start.sh text eol=lf

@@ -5,6 +5,10 @@
 
 Use the operating system or Docker access controls to restrict these commands. The HTTP service has no administration endpoints.
 
+Use the Compose files selected at startup for administration. If you connected an existing daemon, replace `docker compose` below with `docker compose -f docker-compose.yml -f docker-compose.external.yml` and include the private-network overlay if you used it.
+
+The bundled `verged` has a two-minute shutdown grace period. In the isolated v27.1.0 smoke test, Docker sometimes reached that deadline with the wallet loaded. The test wallet reopened from the volume on restart. Verify graceful shutdown on your synced node and keep a separate backup of the wallet.
+
 ```bash
 docker compose exec -T faucet python -m faucet stats
 docker compose exec -T faucet python -m faucet balance

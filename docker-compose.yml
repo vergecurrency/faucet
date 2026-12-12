@@ -1,6 +1,10 @@
 # SPDX-FileCopyrightText: 2026 Verge
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+x-verge-rpc-credentials: &verge-rpc-credentials
+  VERGE_RPC_USER: ${VERGE_RPC_USER:-faucet}
+  VERGE_RPC_PASSWORD: ${VERGE_RPC_PASSWORD:-}
+
 services:
   faucet:
     build: .
@@ -8,8 +12,17 @@ services:
     init: true
     env_file: ${FAUCET_ENV_FILE:-.env}
     environment:
+      <<: *verge-rpc-credentials
       APP_BIND: 0.0.0.0
       TZ: UTC
+      VERGE_RPC_HOST: verged
+      VERGE_RPC_PORT: "20104"
+      VERGE_RPC_SCHEME: http
+      VERGE_RPC_COOKIE_FILE: ""
+      VERGE_RPC_WALLET: faucet
+    depends_on:
+      verged:
+        condition: service_healthy
     ports:
       - "${FAUCET_PUBLISH_IP:-127.0.0.1}:${FAUCET_PUBLISH_PORT:-8080}:${APP_PORT:-8080}"
     volumes:
@@ -28,12 +41,50 @@ services:
     cpus: 1.0
     networks:
       web:
+        gw_priority: 1
         ipv4_address: 172.31.250.2
+      bundled-rpc:
+        ipv4_address: ${VERGE_BUNDLED_FAUCET_IP:-172.31.251.2}
     extra_hosts:
       - host.docker.internal:host-gateway
 
+  verged:
+    image: vergecurrency/verge:latest
+    pull_policy: always
+    init: true
+    entrypoint: ["/bin/sh", "/opt/verge-faucet/start.sh"]
+    command: ["${VERGE_BUNDLED_FAUCET_IP:-172.31.251.2}"]
+    environment: *verge-rpc-credentials
+    volumes:
+      - verge-testnet-data:/coin/home
+      - type: bind
+        source: ./deploy/verged/start.sh
+        target: /opt/verge-faucet/start.sh
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    healthcheck:
+      test: ["CMD", "verge-cli", "-testnet", "-datadir=/coin/home", "-conf=/tmp/verge-faucet.conf", "getblockchaininfo"]
+      interval: 10s
+      timeout: 5s
+      start_period: 2m
+      retries: 6
+    networks:
+      bundled-rpc:
+        ipv4_address: ${VERGE_BUNDLED_NODE_IP:-172.31.251.3}
+
 volumes:
   faucet-data:
+  verge-testnet-data:
 
 networks:
   web:
@@ -41,3 +92,7 @@ networks:
       config:
         - subnet: 172.31.250.0/28
           gateway: 172.31.250.1
+  bundled-rpc:
+    ipam:
+      config:
+        - subnet: ${VERGE_BUNDLED_RPC_SUBNET:-172.31.251.0/28}
