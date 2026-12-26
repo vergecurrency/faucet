@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Verge
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-FROM python:3.12-alpine@sha256:bc21b0346f531d55bcf3759f1f03df668fa0f0ba6bb1f5fa50f395f9dd680ea7
+FROM python:3.15-alpine@sha256:13776e2caf0d34b5e76aedb7cec8682d4912b694e2cfda15ec7391124c1d211b
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TZ=UTC
 WORKDIR /app
 COPY requirements.txt ./
